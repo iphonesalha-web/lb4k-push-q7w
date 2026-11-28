@@ -317,7 +317,9 @@ async function sendCommand(kind) {
     return show(msg, "err", "تعذّر الإرسال (" + (e.code || e.message) + "). تأكّد من قواعد Firestore.");
   }
   const name = $("owner").value.trim() || known?.name || "";
-  setDoc(doc(db, "nms_devices", code), { name, stopped: kind !== "activate", updatedAt: serverTimestamp() }, { merge: true })
+  const rec = { name, stopped: kind !== "activate", updatedAt: serverTimestamp() };
+  if (kind === "activate") rec.activatedAt = serverTimestamp();
+  setDoc(doc(db, "nms_devices", code), rec, { merge: true })
     .then(() => loadBook(code)).catch(() => {});
   currentCode = code;
   show(msg, "info", kind === "activate"
