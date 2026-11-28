@@ -19,8 +19,8 @@ add() {
   ACCOUNTS=$(python3 -c 'import json,sys; a=json.loads(sys.argv[1]); a.append({"name":sys.argv[2],"user":sys.argv[3],"pass":sys.argv[4],"urls":sys.argv[5].split()}); print(json.dumps(a))' \
     "$ACCOUNTS" "$name" "$U" "$P" "$urls")
 }
-add "Neo" "http://libanon4k.eu http://pro.libanon4k.eu http://cf.libanon4k.eu http://apps.libanon4k.eu http://pro.business-cloud-neo.com"
-add "Dino" "http://maripor.com"
+add "Neo" "http://nms4k.com http://pro.nms4k.com http://cf.nms4k.com http://apps.nms4k.com http://pro.business-cloud-neo.com"
+add "Dino" "http://maripor.com http://tmasta.com"
 
 python3 -c 'import json,sys; json.dump({"bot":sys.argv[1],"chat":sys.argv[2],"accounts":json.loads(sys.argv[3])}, open(sys.argv[4],"w"), ensure_ascii=False, indent=1)' \
   "$BOT" "$CHAT" "$ACCOUNTS" "$DIR/config.json"
