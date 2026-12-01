@@ -3,10 +3,12 @@
 - يجرّب كل مصدر؛ الفاشل يُتجاهل ويُكتب في السجل.
 - يحتفظ فقط بالبرامج من قبل 3 ساعات حتى بعد 36 ساعة (الملف يبقى صغيراً).
 - يكتب كل عناصر <channel> أولاً ثم <programme> (ترتيب XMLTV الذي يعتمد عليه التطبيق)."""
-import gzip, io, sys, time, urllib.request, xml.etree.ElementTree as ET
+import gzip, io, os, sys, time, urllib.request, xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
 
 SOURCES = [
+    # يُولَّد في نفس الـ workflow بأداة iptv-org/epg من elCinema (فيه القنوات اللبنانية)
+    "file:elcinema.xml",
     # ألماني
     "https://epgshare01.online/epgshare01/epg_ripper_DE1.xml.gz",
     # عربي
@@ -33,11 +35,23 @@ def ptime(s):
     except Exception:
         return None
 
+# أسماء إضافية حتى تطابق أسماء القنوات في لوحات IPTV
+EXTRA_NAMES = {
+    "MTV.lb@SD": ["MTV Lebanon", "MTV Liban", "MTV LB"],
+    "AlJadeed.lb@SD": ["Al Jadeed", "Aljadeed", "Al Jadeed Lebanon", "New TV"],
+    "LBCInternational.lb@SD": ["LBCI", "LBC International", "LBCI Lebanon", "LBC Lebanon"],
+    "AlManar.lb@SD": ["Al Manar", "Almanar"],
+    "LanaTV.lb@SD": ["Lana TV", "LTV Lebanon"],
+}
+
 channels, progs, seen = {}, [], set()
 for url in SOURCES:
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        raw = urllib.request.urlopen(req, timeout=120).read()
+        if url.startswith("file:"):
+            raw = open(url[5:], "rb").read()
+        else:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            raw = urllib.request.urlopen(req, timeout=120).read()
         if raw[:2] == b"\x1f\x8b":
             raw = gzip.decompress(raw)
         n_ch = n_pr = 0
@@ -72,6 +86,8 @@ for cid, el in channels.items():
         c = ET.SubElement(root, "channel", id=cid)
         for d in el.findall("display-name"):
             ET.SubElement(c, "display-name", d.attrib).text = d.text
+        for n in EXTRA_NAMES.get(cid, []):
+            ET.SubElement(c, "display-name", {"lang": "en"}).text = n
 progs.sort(key=lambda p: (p.get("channel"), p.get("start")))
 root.extend(progs)
 out = sys.argv[1] if len(sys.argv) > 1 else "guide.xml"
