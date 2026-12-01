@@ -1,0 +1,20 @@
+name: Build EPG
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  epg:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 epg/build_epg.py guide.xml
+      - run: ls -la guide.xml && gzip -k guide.xml && ls -la guide.xml.gz
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view epg >/dev/null 2>&1 || gh release create epg --title "EPG" --notes "Auto-built EPG (every 6h)" --latest=false
+          gh release upload epg guide.xml guide.xml.gz --clobber

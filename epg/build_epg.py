@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""يبني ملف EPG صغير (XMLTV) لتطبيق LIBANON 4K Pro من عدة مصادر مجانية.
+- يجرّب كل مصدر؛ الفاشل يُتجاهل ويُكتب في السجل.
+- يحتفظ فقط بالبرامج من قبل 3 ساعات حتى بعد 36 ساعة (الملف يبقى صغيراً).
+- يكتب كل عناصر <channel> أولاً ثم <programme> (ترتيب XMLTV الذي يعتمد عليه التطبيق)."""
+import gzip, io, sys, time, urllib.request, xml.etree.ElementTree as ET
+from datetime import datetime, timezone, timedelta
+
+SOURCES = [
+    # ألماني
+    "https://epgshare01.online/epgshare01/epg_ripper_DE1.xml.gz",
+    # عربي
+    "https://raw.githubusercontent.com/GhalebAldoboni/EPG-Guide/master/ArabicEPG.xml",
+    "https://epgshare01.online/epgshare01/epg_ripper_AE1.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_SA1.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_EG1.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_QA1.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_LB1.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_BEIN1.xml.gz",
+]
+now = datetime.now(timezone.utc)
+lo, hi = now - timedelta(hours=3), now + timedelta(hours=36)
+
+def ptime(s):
+    s = (s or "").strip()
+    try:
+        dt = datetime.strptime(s[:14], "%Y%m%d%H%M%S")
+        tz = s[14:].strip()
+        off = 0
+        if len(tz) >= 5 and tz[0] in "+-":
+            off = (1 if tz[0] == "+" else -1) * (int(tz[1:3]) * 60 + int(tz[3:5]))
+        return dt.replace(tzinfo=timezone.utc) - timedelta(minutes=off)
+    except Exception:
+        return None
+
+channels, progs, seen = {}, [], set()
+for url in SOURCES:
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        raw = urllib.request.urlopen(req, timeout=120).read()
+        if raw[:2] == b"\x1f\x8b":
+            raw = gzip.decompress(raw)
+        n_ch = n_pr = 0
+        latest = None
+        for ev, el in ET.iterparse(io.BytesIO(raw), events=("end",)):
+            if el.tag == "channel":
+                cid = el.get("id")
+                if cid and cid not in channels:
+                    channels[cid] = el; n_ch += 1
+                else:
+                    el.clear()
+            elif el.tag == "programme":
+                st, sp = ptime(el.get("start")), ptime(el.get("stop"))
+                if st and (latest is None or st > latest): latest = st
+                key = (el.get("channel"), el.get("start"))
+                if st and sp and sp > lo and st < hi and key not in seen:
+                    seen.add(key)
+                    t = el.find("title")
+                    p = ET.Element("programme", start=el.get("start"), stop=el.get("stop"), channel=el.get("channel"))
+                    if t is not None:
+                        ET.SubElement(p, "title", t.attrib).text = t.text
+                    progs.append(p); n_pr += 1
+                el.clear()
+        print(f"OK   {url}  channels={n_ch} programmes_kept={n_pr} latest={latest}")
+    except Exception as e:
+        print(f"FAIL {url}  {e}")
+
+used = {p.get("channel") for p in progs}
+root = ET.Element("tv", {"generator-info-name": "LIBANON EPG builder"})
+for cid, el in channels.items():
+    if cid in used:
+        c = ET.SubElement(root, "channel", id=cid)
+        for d in el.findall("display-name"):
+            ET.SubElement(c, "display-name", d.attrib).text = d.text
+progs.sort(key=lambda p: (p.get("channel"), p.get("start")))
+root.extend(progs)
+out = sys.argv[1] if len(sys.argv) > 1 else "guide.xml"
+ET.ElementTree(root).write(out, encoding="UTF-8", xml_declaration=True)
+print(f"WROTE {out}: channels={len(used)} programmes={len(progs)}")
+if not progs:
+    sys.exit(1)
