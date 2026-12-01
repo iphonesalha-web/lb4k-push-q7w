@@ -60,6 +60,7 @@ JUNK = ["HEVC", "FHD", "UHD", "4K", "HD", "SD", "RAW", "H265", "H264"]
 def norm(raw):
     s = (raw or "").upper()
     s = re.sub(r"^[A-Z]{2,4}[:|]\s*", "", s)
+    s = re.sub(r"^[A-Z]{2}\s*-\s*", "", s)
     s = re.sub(r"\[[^\]]*\]", "", s)
     for j in JUNK: s = s.replace(j, "")
     return re.sub(r"[^A-Z0-9]", "", s)
@@ -115,6 +116,11 @@ for cid, el in channels.items():
         c = ET.SubElement(root, "channel", id=cid)
         for d in el.findall("display-name"):
             ET.SubElement(c, "display-name", d.attrib).text = d.text
+        for d in el.findall("display-name"):
+            # free-epg يكتب "LB - MTV 00s"؛ نضيف الاسم بدون البادئة حتى يطابق التطبيق
+            m = re.match(r"^\s*[A-Za-z]{2}\s*-\s*(.+)$", d.text or "")
+            if m:
+                ET.SubElement(c, "display-name", {"lang": "en"}).text = m.group(1)
         for n in EXTRA_NAMES.get(cid, []):
             ET.SubElement(c, "display-name", {"lang": "en"}).text = n
 progs.sort(key=lambda p: (p.get("channel"), p.get("start")))
