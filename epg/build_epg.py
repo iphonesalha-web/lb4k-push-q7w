@@ -9,12 +9,20 @@ from datetime import datetime, timezone, timedelta
 SOURCES = [
     # يُولَّد في نفس الـ workflow بأداة iptv-org/epg من elCinema (فيه القنوات اللبنانية)
     "file:lebanon.xml",
+    # free-epg.de (مجاني بلا تسجيل)
+    "https://www.free-epg.de/api/epg/lb.xml.gz",
     "file:elcinema.xml",
     # ألماني
     "https://epgshare01.online/epgshare01/epg_ripper_DE1.xml.gz",
+    "https://www.free-epg.de/api/epg/de.xml.gz",
     # عربي
     "https://raw.githubusercontent.com/GhalebAldoboni/EPG-Guide/master/ArabicEPG.xml",
     "https://epgshare01.online/epgshare01/epg_ripper_AE1.xml.gz",
+    "https://www.free-epg.de/api/epg/sa.xml.gz",
+    "https://www.free-epg.de/api/epg/ae.xml.gz",
+    "https://www.free-epg.de/api/epg/qa.xml.gz",
+    "https://www.free-epg.de/api/epg/eg.xml.gz",
+    "https://www.free-epg.de/api/epg/ma.xml.gz",
     "https://epgshare01.online/epgshare01/epg_ripper_SA1.xml.gz",
     "https://epgshare01.online/epgshare01/epg_ripper_EG1.xml.gz",
     "https://epgshare01.online/epgshare01/epg_ripper_QA1.xml.gz",
@@ -47,6 +55,16 @@ EXTRA_NAMES = {
     "NBN.lb@SD": ["NBN Lebanon", "NBN LB"],
 }
 
+import re
+JUNK = ["HEVC", "FHD", "UHD", "4K", "HD", "SD", "RAW", "H265", "H264"]
+def norm(raw):
+    s = (raw or "").upper()
+    s = re.sub(r"^[A-Z]{2,4}[:|]\s*", "", s)
+    s = re.sub(r"\[[^\]]*\]", "", s)
+    for j in JUNK: s = s.replace(j, "")
+    return re.sub(r"[^A-Z0-9]", "", s)
+
+claimed = set()   # أسماء قنوات لها دليل من مصدر سابق — لا نكرّرها
 channels, progs, seen = {}, [], set()
 for url in SOURCES:
     try:
@@ -61,25 +79,31 @@ for url in SOURCES:
             raw = gzip.decompress(raw)
         n_ch = n_pr = 0
         latest = None
+        keep, got = set(), set()
         for ev, el in ET.iterparse(io.BytesIO(raw), events=("end",)):
             if el.tag == "channel":
                 cid = el.get("id")
-                if cid and cid not in channels:
-                    channels[cid] = el; n_ch += 1
+                names = {norm(d.text) for d in el.findall("display-name")} - {""}
+                if cid and cid not in channels and names and not (names & claimed):
+                    channels[cid] = el; keep.add(cid); n_ch += 1
                 else:
                     el.clear()
             elif el.tag == "programme":
                 st, sp = ptime(el.get("start")), ptime(el.get("stop"))
                 if st and (latest is None or st > latest): latest = st
                 key = (el.get("channel"), el.get("start"))
-                if st and sp and sp > lo and st < hi and key not in seen:
+                if el.get("channel") in keep and st and sp and sp > lo and st < hi and key not in seen:
                     seen.add(key)
                     t = el.find("title")
                     p = ET.Element("programme", start=el.get("start"), stop=el.get("stop"), channel=el.get("channel"))
                     if t is not None:
                         ET.SubElement(p, "title", t.attrib).text = t.text
-                    progs.append(p); n_pr += 1
+                    progs.append(p); n_pr += 1; got.add(el.get("channel"))
                 el.clear()
+        newly = {cid for cid in keep if cid in got}
+        for cid in newly:
+            for d in channels[cid].findall("display-name"):
+                if norm(d.text): claimed.add(norm(d.text))
         print(f"OK   {url}  channels={n_ch} programmes_kept={n_pr} latest={latest}")
     except Exception as e:
         print(f"FAIL {url}  {e}")
