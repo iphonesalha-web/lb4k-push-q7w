@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<channels>
+  <channel site="shahid.mbc.net" site_id="49923518527492" lang="en" xmltv_id="MTV.lb@SD">MTV Lebanon</channel>
+  <channel site="tv.sfr.fr" site_id="1275" lang="fr" xmltv_id="NBN.lb@SD">NBN</channel>
+  <channel site="tv.sfr.fr" site_id="1283" lang="fr" xmltv_id="AlJadeed.lb@SD">Al Jadeed</channel>
+  <channel site="tv.sfr.fr" site_id="1285" lang="fr" xmltv_id="OTV.lb@SD">OTV</channel>
+  <channel site="tv.sfr.fr" site_id="3800" lang="fr" xmltv_id="LanaTV.lb@SD">Lana TV</channel>
+</channels>

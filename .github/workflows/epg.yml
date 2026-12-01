@@ -20,7 +20,8 @@ jobs:
           git clone --depth 1 https://github.com/iptv-org/epg.git /tmp/iptv-epg
           cd /tmp/iptv-epg && npm install --no-audit --no-fund
           npm run grab --- --channels=sites/elcinema.com/elcinema.com_en.channels.xml --output=$GITHUB_WORKSPACE/elcinema.xml --days=2 --maxConnections=5
-          ls -la $GITHUB_WORKSPACE/elcinema.xml
+          npm run grab --- --channels=$GITHUB_WORKSPACE/epg/lebanon.channels.xml --output=$GITHUB_WORKSPACE/lebanon.xml --days=2 --maxConnections=3 || true
+          ls -la $GITHUB_WORKSPACE/*.xml
       - run: python3 epg/build_epg.py guide.xml
       - run: ls -la guide.xml && gzip -k guide.xml && ls -la guide.xml.gz
       - name: Publish

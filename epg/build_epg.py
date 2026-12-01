@@ -8,6 +8,7 @@ from datetime import datetime, timezone, timedelta
 
 SOURCES = [
     # يُولَّد في نفس الـ workflow بأداة iptv-org/epg من elCinema (فيه القنوات اللبنانية)
+    "file:lebanon.xml",
     "file:elcinema.xml",
     # ألماني
     "https://epgshare01.online/epgshare01/epg_ripper_DE1.xml.gz",
@@ -42,12 +43,16 @@ EXTRA_NAMES = {
     "LBCInternational.lb@SD": ["LBCI", "LBC International", "LBCI Lebanon", "LBC Lebanon"],
     "AlManar.lb@SD": ["Al Manar", "Almanar"],
     "LanaTV.lb@SD": ["Lana TV", "LTV Lebanon"],
+    "OTV.lb@SD": ["OTV Lebanon", "OTV LB", "Orange TV"],
+    "NBN.lb@SD": ["NBN Lebanon", "NBN LB"],
 }
 
 channels, progs, seen = {}, [], set()
 for url in SOURCES:
     try:
         if url.startswith("file:"):
+            if not os.path.exists(url[5:]):
+                print(f"SKIP {url} (not generated)"); continue
             raw = open(url[5:], "rb").read()
         else:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
