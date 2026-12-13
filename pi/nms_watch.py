@@ -5,7 +5,7 @@
 2) اختياري: حساب السيرفر التجريبي لأمازون — رسالة عندما يبدأ أحد المشاهدة به (active_cons > 0).
 الإعداد في ~/.nms-watch/config.json (صلاحية 600). يعمل كل 3 دقائق من cron.
 تشغيل يدوي:  python3 nms_watch.py test"""
-import json, os, sys, time, urllib.request, urllib.parse
+import json, os, sys, time, urllib.request, urllib.parse, urllib.error
 from datetime import datetime
 
 DIR = os.path.expanduser("~/.nms-watch")
@@ -28,8 +28,16 @@ def http(url, data=None, headers=None, timeout=20):
     if data is not None:
         body = json.dumps(data).encode() if isinstance(data, dict) else data
     req = urllib.request.Request(url, data=body, headers=headers or {})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode())
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        # نُظهر سبب الخطأ الحقيقي من Google (مثل INVALID_LOGIN_CREDENTIALS) بدل "Bad Request" فقط
+        try:
+            msg = json.loads(e.read().decode()).get("error", {}).get("message", "")
+        except Exception:
+            msg = ""
+        raise RuntimeError(f"HTTP {e.code} {msg}".strip()) from None
 
 def tg(text):
     data = urllib.parse.urlencode({"chat_id": conf["chat"], "text": text}).encode()

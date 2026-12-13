@@ -25,8 +25,9 @@ read -rp "Chat ID [${CHAT:-7859811941}]: " NC </dev/tty; CHAT=${NC:-${CHAT:-7859
 
 echo
 echo "— حساب المسؤول في لوحة NMS (نفس الذي تدخل به إلى اللوحة) —"
-read -rp "البريد: " EMAIL </dev/tty
-read -rsp "كلمة السر: " PASS </dev/tty; echo
+EMAIL=""; PASS=""
+while [ -z "$EMAIL" ]; do read -rp "البريد: " EMAIL </dev/tty; done
+while [ -z "$PASS" ]; do read -rsp "كلمة السر (لا تظهر أثناء الكتابة): " PASS </dev/tty; echo; done
 
 echo
 echo "— حساب السيرفر التجريبي الذي أعطيته لأمازون (Enter للتخطي) —"
