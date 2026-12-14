@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""البحث عن أرخص عرض على eBay.de (واجهة eBay Browse API الرسمية، بدون مكتبات خارجية)."""
+"""البحث عن أرخص عرض: eBay.de (الواجهة الرسمية) + Google Shopping و Amazon.de (عبر SerpApi)."""
 import base64, getpass, html, json, os, re, time
 import urllib.error, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,9 +14,10 @@ def load_keys():
     if os.path.exists(CONFIG):
         with open(CONFIG) as f:
             return json.load(f)
-    print("Erster Start: eBay Production Keys eingeben (bleiben nur auf diesem Geraet).")
-    keys = {"id": input("App ID (Client ID): ").strip(),
-            "secret": getpass.getpass("Cert ID (Client Secret, unsichtbar): ").strip()}
+    print("Erster Start: Keys eingeben (leer lassen = Quelle aus).")
+    keys = {"id": input("eBay App ID: ").strip(),
+            "secret": getpass.getpass("eBay Cert ID (unsichtbar): ").strip(),
+            "serp": getpass.getpass("SerpApi Key (unsichtbar): ").strip()}
     fd = os.open(CONFIG, os.O_WRONLY | os.O_CREAT, 0o600)
     with os.fdopen(fd, "w") as f:
         json.dump(keys, f)
@@ -68,7 +69,59 @@ def to_offer(item):
             "seller": item.get("seller", {}).get("username", "")}
 
 
-def search(keys, query, condition=""):
+def delivery_cost(text):
+    """سعر الشحن من نص مثل '+ 4,99 € Versand'. ‏None = غير معروف (مثلاً مجاني بشرط)."""
+    t = text.lower()
+    if "gratis" in t or "kostenlos" in t:
+        return None if re.search(r"\b(ab|bei|über|prime)\b", t) else 0.0
+    m = re.search(r"(\d+(?:,\d{2})?)\s*€", t)
+    if m and ("versand" in t or "lieferung" in t) and not re.search(r"\b(ab|bei|über)\b", t):
+        return float(m.group(1).replace(",", "."))
+    return None
+
+
+def serp(keys, params):
+    url = "https://serpapi.com/search.json?" + urllib.parse.urlencode({**params, "api_key": keys["serp"]})
+    return get_json(urllib.request.Request(url))
+
+
+def web_offer(item, seller, url, delivery):
+    price = float(item["extracted_price"])
+    ship = delivery_cost(delivery)
+    return {"title": item.get("title", ""), "price": price, "ship": ship,
+            "total": price + (ship or 0), "url": url or "",
+            "cond": item.get("second_hand_condition", ""),
+            "img": item.get("thumbnail", ""), "seller": seller}
+
+
+def google_search(keys, q, condition):
+    res = serp(keys, {"engine": "google_shopping", "q": q, "gl": "de", "hl": "de",
+                      "google_domain": "google.de"})
+    offers = []
+    for item in res.get("shopping_results", []):
+        used = bool(item.get("second_hand_condition"))
+        if "extracted_price" not in item or (condition == "NEW" and used) or (condition == "USED" and not used):
+            continue
+        offers.append(web_offer(item, item.get("source", "Google"),
+                                item.get("link") or item.get("product_link"), item.get("delivery", "")))
+    return offers
+
+
+def amazon_search(keys, q, condition):
+    if condition == "USED":
+        return []
+    res = serp(keys, {"engine": "amazon", "k": q, "amazon_domain": "amazon.de"})
+    return [web_offer(item, "Amazon.de", item.get("link_clean") or item.get("link"),
+                      " ".join(item.get("delivery", [])[:1]))
+            for item in res.get("organic_results", []) if "extracted_price" in item]
+
+
+def ebay_search(keys, q, condition):
+    return [to_offer(i) for i in api_search(keys, q, condition)
+            if "price" in i and i["price"].get("currency") == "EUR"]
+
+
+def search(keys, query, condition="", errors=None):
     """الكلمة التي تبدأ بـ - تُستبعد. رقم قطعة BMW (11 خانة) يُجرَّب أيضاً بآخر 7 خانات."""
     words = query.split()
     exclude = [w[1:].lower() for w in words if w.startswith("-") and len(w) > 1]
@@ -78,21 +131,40 @@ def search(keys, query, condition=""):
     q = " ".join(include)
     digits = re.sub(r"\s", "", q)
     is_number = digits.isdigit() and len(digits) in (7, 11)
-    queries = [digits, digits[-7:]] if is_number and len(digits) == 11 else [digits if is_number else q]
+    if is_number:
+        q = digits
+    sources = []
+    if keys.get("id") and keys.get("secret"):
+        # eBay مجاني بكثرة، لذلك نجرّب الرقم القصير أيضاً
+        sources.append(("eBay", ebay_search, [q, q[-7:]] if is_number and len(q) == 11 else [q]))
+    if keys.get("serp"):
+        # رصيد SerpApi محدود: طلب واحد لكل مصدر
+        sources.append(("Google Shopping", google_search, [q]))
+        sources.append(("Amazon", amazon_search, [q]))
+    if not sources and errors is not None:
+        errors.append("لا توجد مفاتيح في ملف الإعدادات.")
     offers = {}
-    for one in queries:
-        for item in api_search(keys, one, condition):
-            if "price" not in item or item["price"].get("currency") != "EUR":
-                continue
-            title = item.get("title", "").lower()
+    for name, function, queries in sources:
+        try:
+            found = [o for one in queries for o in function(keys, one, condition)]
+        except urllib.error.HTTPError as ex:
+            found = []
+            if errors is not None:
+                errors.append(f"{name}: رُفض الطلب (HTTP {ex.code})")
+        except (OSError, ValueError, KeyError):
+            found = []
+            if errors is not None:
+                errors.append(f"{name}: تعذر الاتصال")
+        for offer in found:
+            title = offer["title"].lower()
             if any(x in title for x in exclude):
                 continue
             # للأسماء: يجب أن تظهر كل الكلمات في العنوان حتى لا تظهر إكسسوارات رخيصة
             if not is_number and not all(w.lower() in title for w in include):
                 continue
-            offers[item["itemId"]] = to_offer(item)
+            offers[offer["url"]] = offer
     # العروض ذات الشحن المعروف أولاً، ثم التي لا يُعرف شحنها
-    return sorted(offers.values(), key=lambda o: (o["ship"] is None, o["total"]))[:30]
+    return sorted(offers.values(), key=lambda o: (o["ship"] is None, o["total"]))[:40]
 
 
 def euro(x):
@@ -119,14 +191,14 @@ def page(query="", condition="", offers=None, error=""):
     if query:
         more = urllib.parse.quote_plus(query)
         if offers == []:
-            out.append("<p>لا توجد نتائج على eBay.</p>")
+            out.append("<p>لا توجد نتائج.</p>")
         for i, o in enumerate(offers or []):
             ship = "الشحن غير معروف" if o["ship"] is None else f"منها الشحن <bdi>{euro(o['ship'])}</bdi>"
             out.append(f'<div class="c{" best" if i == 0 else ""}"><img src="{e(o["img"])}" alt="">'
                        f'<div><div class="p"><bdi>{euro(o["total"])}</bdi></div><div>{ship}</div>'
                        f'<a href="{e(o["url"])}" target="_blank" dir="auto">{e(o["title"])}</a>'
                        f'<div><bdi>{e(o["cond"])}</bdi> · <bdi>{e(o["seller"])}</bdi></div></div></div>')
-        out.append(f'<p>قارن أيضاً: <a href="https://www.idealo.de/preisvergleich/MainSearchProductCategory.html?q={more}" target="_blank">idealo</a>'
+        out.append(f'<p>ابحث يدوياً أيضاً: <a href="https://www.idealo.de/preisvergleich/MainSearchProductCategory.html?q={more}" target="_blank">idealo</a>'
                    f' · <a href="https://www.google.com/search?tbm=shop&q={more}" target="_blank">Google Shopping</a>'
                    f' · <a href="https://www.amazon.de/s?k={more}&s=price-asc-rank" target="_blank">Amazon</a></p>')
     return "".join(out)
@@ -145,12 +217,9 @@ class Handler(BaseHTTPRequestHandler):
         c = args.get("c", [""])[0]
         offers, error = None, ""
         if q:
-            try:
-                offers = search(self.keys, q, c)
-            except urllib.error.HTTPError as ex:
-                error = f"eBay رفض الطلب (HTTP {ex.code}). تأكد من المفاتيح في ~/.preissuche.json"
-            except urllib.error.URLError:
-                error = "تعذر الاتصال بـ eBay. تأكد من الإنترنت."
+            errors = []
+            offers = search(self.keys, q, c, errors)
+            error = " · ".join(errors)
         body = page(q, c, offers, error).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
