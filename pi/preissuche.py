@@ -53,12 +53,29 @@ def delivery_cost(text):
     return None
 
 
-def shopping(keys, q):
+def serpapi_shopping(key, q):
+    url = "https://serpapi.com/search.json?" + urllib.parse.urlencode(
+        {"engine": "google_shopping", "q": q, "gl": "de", "hl": "de",
+         "google_domain": "google.de", "api_key": key})
+    res = get_json(urllib.request.Request(url))
+    return [{"title": i.get("title", ""), "price": i.get("price"), "delivery": i.get("delivery"),
+             "link": i.get("link") or i.get("product_link", ""), "imageUrl": i.get("thumbnail", ""),
+             "source": i.get("source", "")} for i in res.get("shopping_results", [])]
+
+
+def serper_shopping(key, q):
     body = json.dumps({"q": q, "gl": "de", "hl": "de", "num": 40}).encode()
     res = get_json(urllib.request.Request("https://google.serper.dev/shopping", body,
-                   {"X-API-KEY": keys["serper"], "Content-Type": "application/json"}))
+                   {"X-API-KEY": key, "Content-Type": "application/json"}))
+    return res.get("shopping", [])
+
+
+def shopping(keys, q):
+    key = keys["serper"]
+    # مفتاح SerpApi طوله 64 حرفاً، ومفتاح Serper أقصر
+    fetch = serpapi_shopping if len(key) == 64 else serper_shopping
     offers = []
-    for item in res.get("shopping", []):
+    for item in fetch(key, q):
         price = parse_price(item.get("price"))
         if price is None:
             continue
@@ -84,14 +101,14 @@ def search(keys, query, min_price=0, errors=None):
     problem = None
     found = []
     if not keys.get("serper"):
-        problem = "لا يوجد مفتاح Serper."
+        problem = "لا يوجد مفتاح بحث."
     else:
         try:
             found = shopping(keys, q)
         except urllib.error.HTTPError as ex:
-            problem = f"Serper رفض الطلب (HTTP {ex.code}). تأكد من المفتاح والرصيد."
+            problem = f"خدمة البحث رفضت الطلب (HTTP {ex.code}). تأكد من المفتاح وتفعيل الحساب والرصيد."
         except (OSError, ValueError):
-            problem = "تعذر الاتصال بـ Serper."
+            problem = "تعذر الاتصال بخدمة البحث."
     if problem and errors is not None:
         errors.append(problem)
     offers = []

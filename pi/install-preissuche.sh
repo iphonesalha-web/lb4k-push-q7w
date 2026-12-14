@@ -36,8 +36,8 @@ for name,value in zip(names,sys.stdin.read().split("\n")): data[name]=value.stri
 json.dump(data,open(path,"w"))' "$CFG" "$@"; }
 
 if ! has serper; then
-  echo "مفتاح serper.dev (وليس serpapi.com)"
-  read -r -s -p "Serper API Key — لا يظهر أثناء اللصق: " KEY < /dev/tty; echo
+  echo "مفتاح serper.dev أو serpapi.com"
+  read -r -s -p "API Key — لا يظهر أثناء اللصق: " KEY < /dev/tty; echo
   KEY=$(printf '%s' "$KEY" | tr -cd 'A-Za-z0-9')
   [ -n "$KEY" ] || { echo "❌ لم يصل المفتاح. أعد تشغيل الأمر والصقه ثم اضغط Enter."; exit 1; }
   echo "✔ تم استلام ${#KEY} حرفاً"
