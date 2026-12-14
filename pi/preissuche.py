@@ -111,15 +111,15 @@ def search(keys, query, min_price=0, errors=None):
             problem = "تعذر الاتصال بخدمة البحث."
     if problem and errors is not None:
         errors.append(problem)
-    offers = []
-    for offer in found:
-        title = offer["title"].lower()
-        if offer["price"] < min_price or any(x in title for x in exclude):
-            continue
-        # للأسماء: يجب أن تظهر كل الكلمات في العنوان حتى لا تظهر إكسسوارات رخيصة
-        if not is_number and not all(w.lower() in title for w in include):
-            continue
-        offers.append(offer)
+    # المقارنة دون مسافات: '512gb' تطابق '512 GB'
+    squash = lambda text: re.sub(r"[\s\-]", "", text.lower())
+    allowed = [o for o in found if o["price"] >= min_price
+               and not any(x in o["title"].lower() for x in exclude)]
+    offers = allowed if is_number else [
+        o for o in allowed if all(squash(w) in squash(o["title"]) for w in include)]
+    if allowed and not offers:
+        # لا تطابق تام (خطأ إملائي مثلاً): نعرض نتائج Google مع تنبيه
+        offers = [{**o, "loose": True} for o in allowed]
     # العروض ذات الشحن المعروف أولاً، ثم التي لا يُعرف شحنها
     return sorted(offers, key=lambda o: (o["ship"] is None, o["total"]))[:40]
 
@@ -147,6 +147,8 @@ def page(query="", min_price="", offers=None, error=""):
         more = urllib.parse.quote_plus(query)
         if offers == [] and not error:
             out.append("<p>لا توجد نتائج مطابقة. جرّب اسماً أقصر أو احذف أقل سعر.</p>")
+        if offers and offers[0].get("loose"):
+            out.append("<p>⚠️ لا يوجد عنوان يطابق كل الكلمات، فهذه نتائج مشابهة. تأكد من الإملاء ومن القطعة.</p>")
         for i, o in enumerate(offers or []):
             ship = "الشحن غير معروف" if o["ship"] is None else f"منها الشحن <bdi>{euro(o['ship'])}</bdi>"
             out.append(f'<div class="c{" best" if i == 0 else ""}"><img src="{e(o["img"])}" alt="">'
