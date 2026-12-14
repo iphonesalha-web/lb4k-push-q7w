@@ -25,7 +25,7 @@ chmod 755 "$APP"
 [ "$1" = "keys" ] && : > "$CFG"
 
 has() { python3 -c 'import json,sys
-try: sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1])) else 1)
+try: sys.exit(0 if json.load(open(sys.argv[1])).get(sys.argv[2]) else 1)
 except ValueError: sys.exit(1)' "$CFG" "$1"; }
 
 save() { python3 -c 'import json,sys
@@ -38,6 +38,9 @@ json.dump(data,open(path,"w"))' "$CFG" "$@"; }
 if ! has serper; then
   echo "مفتاح serper.dev (وليس serpapi.com)"
   read -r -s -p "Serper API Key — لا يظهر أثناء اللصق: " KEY < /dev/tty; echo
+  KEY=$(printf '%s' "$KEY" | tr -cd 'A-Za-z0-9')
+  [ -n "$KEY" ] || { echo "❌ لم يصل المفتاح. أعد تشغيل الأمر والصقه ثم اضغط Enter."; exit 1; }
+  echo "✔ تم استلام ${#KEY} حرفاً"
   printf '%s\n' "$KEY" | save serper
 fi
 
