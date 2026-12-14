@@ -1,5 +1,5 @@
 #!/bin/bash
-# أرخص سعر — صفحة بحث على eBay.de و Google Shopping و Amazon.de تعمل على الـ Pi (المنفذ 8765)
+# أرخص سعر — صفحة بحث في Google Shopping (serper.dev) تعمل على الـ Pi (المنفذ 8765)
 #   تثبيت:  curl -fsSL https://raw.githubusercontent.com/iphonesalha-web/lb4k-push-q7w/main/pi/install-preissuche.sh -o /tmp/x.sh && sudo bash /tmp/x.sh
 #   إلغاء:  sudo bash /tmp/x.sh remove
 #   تغيير المفاتيح:  sudo bash /tmp/x.sh keys
@@ -35,21 +35,15 @@ except ValueError: data={}
 for name,value in zip(names,sys.stdin.read().split("\n")): data[name]=value.strip()
 json.dump(data,open(path,"w"))' "$CFG" "$@"; }
 
-if ! has id; then
-  echo "eBay Production Keys (developer.ebay.com) — Enter فارغ لتخطي eBay"
-  read -r -p "App ID (Client ID): " ID < /dev/tty
-  read -r -s -p "Cert ID (Client Secret) — لا يظهر أثناء اللصق: " SECRET < /dev/tty; echo
-  printf '%s\n%s\n' "$ID" "$SECRET" | save id secret
-fi
-if ! has serp; then
-  echo "مفتاح SerpApi (serpapi.com) لبحث Google Shopping و Amazon — Enter فارغ للتخطي"
-  read -r -s -p "SerpApi Key — لا يظهر أثناء اللصق: " SERP < /dev/tty; echo
-  printf '%s\n' "$SERP" | save serp
+if ! has serper; then
+  echo "مفتاح serper.dev (وليس serpapi.com)"
+  read -r -s -p "Serper API Key — لا يظهر أثناء اللصق: " KEY < /dev/tty; echo
+  printf '%s\n' "$KEY" | save serper
 fi
 
 cat > /etc/systemd/system/preissuche.service <<UNIT
 [Unit]
-Description=eBay cheapest price search
+Description=Cheapest price search
 After=network-online.target
 Wants=network-online.target
 
@@ -77,6 +71,6 @@ print("نتائج التجربة:", len(p.search(p.load_keys(), "BMW Spiegel", e
 if errors: sys.exit("\n".join(errors))'; then
   echo "✅ جاهز. افتح على الآيفون: http://$(hostname -I | awk '{print $1}'):8765"
 else
-  echo "❌ الخدمة تعمل لكن أحد المصادر فشل. انسخ آخر سطر من الخطأ. لإعادة إدخال المفاتيح: sudo bash /tmp/x.sh keys"
+  echo "❌ الخدمة تعمل لكن البحث التجريبي فشل. انسخ آخر سطر من الخطأ. لإعادة إدخال المفاتيح: sudo bash /tmp/x.sh keys"
   exit 1
 fi
