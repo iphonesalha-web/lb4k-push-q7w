@@ -46,8 +46,11 @@ def adb(*args, timeout=40, binary=False):
 
 def ensure_connected():
     out = subprocess.run(["adb", "connect", BOX], capture_output=True, timeout=20).stdout.decode()
-    state = subprocess.run(["adb", "-s", BOX, "get-state"], capture_output=True, timeout=10).stdout.decode().strip()
+    r = subprocess.run(["adb", "-s", BOX, "get-state"], capture_output=True, timeout=10)
+    state = (r.stdout + r.stderr).decode().strip()
     if state != "device":
+        if "unauthorized" in state:
+            raise RuntimeError("الجهاز يرفض الاتصال (unauthorized): وافق على سؤال USB-Debugging على شاشة التلفزيون واختر «Immer zulassen».")
         raise RuntimeError(f"الجهاز غير متصل ({state or out.strip()}). إذا ظهر على التلفزيون سؤال USB-Debugging اختر «Immer zulassen».")
 
 def run(cmd):
