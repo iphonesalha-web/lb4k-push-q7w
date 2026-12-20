@@ -122,6 +122,11 @@ def run(cmd):
                 out = "\n".join(l for l in out.splitlines() if f" {pid} " in l or "AndroidRuntime" in l or "FATAL" in l)
         files["logcat.txt"] = out.encode()
         return f"{len(out.splitlines())} lines", files
+    if a == "ui":
+        adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", timeout=60)
+        xml = adb("shell", "cat", "/sdcard/ui.xml", timeout=30)
+        files["ui.xml"] = xml.encode()
+        return f"{xml.count('<node')} nodes", files
     if a == "logcat_clear":
         return adb("logcat", "-c"), files
     if a == "info":
