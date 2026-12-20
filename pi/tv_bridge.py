@@ -139,6 +139,7 @@ def loop_once():
     for it in sorted((i for i in items if i["name"].endswith(".json")), key=lambda i: i["name"]):
         cid = it["name"][:-5]
         raw = gh("GET", f"cmd/{it['name']}")
+        cmd = {}
         try:
             cmd = json.loads(base64.b64decode(raw["content"]).decode())
             text, files = run(cmd)
@@ -150,7 +151,7 @@ def loop_once():
             put(f"out/{cid}/{name}", data, f"out {cid} {name}")
         put(f"out/{cid}/result.json", json.dumps(res, ensure_ascii=False, indent=1).encode(), f"result {cid}")
         gh("DELETE", f"cmd/{it['name']}", {"message": f"done {cid}", "sha": raw["sha"]})
-        print(time.strftime("%H:%M:%S"), cid, cmd.get("action") if 'cmd' in dir() else "?", "ok" if res["ok"] else res["error"], flush=True)
+        print(time.strftime("%H:%M:%S"), cid, cmd.get("action", "?"), "ok" if res["ok"] else res["error"], flush=True)
 
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "test":
