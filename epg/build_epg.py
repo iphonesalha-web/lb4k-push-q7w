@@ -99,6 +99,10 @@ for url in SOURCES:
                     p = ET.Element("programme", start=el.get("start"), stop=el.get("stop"), channel=el.get("channel"))
                     if t is not None:
                         ET.SubElement(p, "title", t.attrib).text = t.text
+                    dsc = el.find("desc")
+                    if dsc is not None and dsc.text and dsc.text.strip():
+                        d = " ".join(dsc.text.split())
+                        ET.SubElement(p, "desc").text = d if len(d) <= 240 else d[:237].rsplit(" ", 1)[0] + "…"
                     progs.append(p); n_pr += 1; got.add(el.get("channel"))
                 el.clear()
         newly = {cid for cid in keep if cid in got}
