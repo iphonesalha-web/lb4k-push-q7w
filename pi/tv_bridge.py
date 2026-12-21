@@ -76,6 +76,14 @@ def run(cmd):
             time.sleep(1.0)
             files["screen.png"] = adb("exec-out", "screencap", "-p", binary=True)
         return "ok", files
+    if a == "hold":
+        k = cmd.get("key", "")
+        if k not in KEYS:
+            raise ValueError(f"زر غير معروف: {k}")
+        ms = max(300, min(int(float(cmd.get("seconds", 2)) * 1000), 8000))
+        t0 = time.time()
+        adb("shell", "input", "keyevent", "--duration", str(ms), str(KEYS[k]), timeout=30)
+        return f"held {k} {ms}ms (took {time.time() - t0:.1f}s)", files
     if a == "text":
         t = str(cmd.get("text", ""))[:120]
         if not re.fullmatch(r"[\w .,:/@\-+]*", t):
