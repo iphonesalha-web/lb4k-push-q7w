@@ -320,7 +320,8 @@ async function sendCommand(kind) {
   const rec = { name, stopped: kind !== "activate", updatedAt: serverTimestamp() };
   if (kind === "activate") rec.activatedAt = serverTimestamp();
   setDoc(doc(db, "nms_devices", code), rec, { merge: true })
-    .then(() => loadBook(code)).catch(() => {});
+    .then(() => loadBook(code))
+    .catch(e => alert("⚠️ تم إرسال الأمر للجهاز، لكن لم يُحفظ في دفتر الأجهزة (لن يظهر في اللوحة):\n" + (e && e.message || e)));
   currentCode = code;
   show(msg, "info", kind === "activate"
     ? "أُرسل التفعيل ✓ — بانتظار التلفزيون (يستلمه من شاشة التفعيل خلال ثوانٍ)…"
