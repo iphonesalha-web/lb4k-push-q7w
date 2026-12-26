@@ -32,13 +32,14 @@ for g in audio video render; do getent group $g >/dev/null && usermod -aG $g $U;
 
 cat > /usr/local/bin/pi-browser-run <<'EOF'
 #!/bin/sh
-# يعمل داخل cage: 1080p ثم Chromium
+# يعمل داخل cage: يبقي دقة التلفزيون الأصلية (تغييرها أثناء التشغيل أفسد الحجم والألوان) ويكبّر الخط حسبها
 systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service 2>/dev/null
-for o in $(wlr-randr 2>/dev/null | awk '/^[^ ]/{print $1}'); do
-  wlr-randr --output "$o" --mode 1920x1080 2>/dev/null
-done
+R=$(wlr-randr 2>&1); echo "$R" | grep -E '^[^ ]|current|Scale|Transform'
+W=$(echo "$R" | awk '/current/{split($1,a,"x"); print a[1]; exit}')
+S=1.25; [ "${W:-0}" -ge 2500 ] && S=1.75; [ "${W:-0}" -ge 3800 ] && S=2.5
+echo "width=$W scale=$S"
 exec chromium --ozone-platform=wayland --start-maximized --no-first-run \
-  --password-store=basic --hide-crash-restore-bubble --force-device-scale-factor=1.25 \
+  --password-store=basic --hide-crash-restore-bubble --force-device-scale-factor=$S \
   https://www.google.de
 EOF
 
@@ -130,6 +131,7 @@ WantedBy=multi-user.target
 EOF
 
 systemctl daemon-reload
+systemctl stop pi-browser.service 2>/dev/null || true
 systemctl enable pi-browser-keys.service
 systemctl restart pi-browser-keys.service
 echo "✅ جاهز. انقر بالماوس أو اضغط Enter على شاشة SALHA PI لفتح المتصفح، و F10 للرجوع."
