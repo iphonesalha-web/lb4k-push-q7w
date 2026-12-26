@@ -32,15 +32,11 @@ for g in audio video render; do getent group $g >/dev/null && usermod -aG $g $U;
 
 cat > /usr/local/bin/pi-browser-run <<'EOF'
 #!/bin/sh
-# يعمل داخل cage: يبقي دقة التلفزيون الأصلية (تغييرها أثناء التشغيل أفسد الحجم والألوان) ويكبّر الخط حسبها
+# يعمل داخل cage. لا تستعمل --force-device-scale-factor هنا: Chromium يقرّبه إلى 2 على Wayland فتصغر النافذة إلى 960x540
 systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service 2>/dev/null
-R=$(wlr-randr 2>&1); echo "$R" | grep -E '^[^ ]|current|Scale|Transform'
-W=$(echo "$R" | awk '/current/{split($1,a,"x"); print a[1]; exit}')
-S=1.25; [ "${W:-0}" -ge 2500 ] && S=1.75; [ "${W:-0}" -ge 3800 ] && S=2.5
-echo "width=$W scale=$S"
+wlr-randr 2>&1 | grep -E '^[^ ]|current|Scale'
 exec chromium --ozone-platform=wayland --start-maximized --no-first-run \
-  --password-store=basic --hide-crash-restore-bubble --force-device-scale-factor=$S \
-  https://www.google.de
+  --password-store=basic --hide-crash-restore-bubble https://www.google.de
 EOF
 
 cat > /usr/local/bin/pi_browser_keys.py <<'EOF'
@@ -135,4 +131,4 @@ systemctl stop pi-browser.service 2>/dev/null || true
 systemctl enable pi-browser-keys.service
 systemctl restart pi-browser-keys.service
 echo "✅ جاهز. انقر بالماوس أو اضغط Enter على شاشة SALHA PI لفتح المتصفح، و F10 للرجوع."
-echo "   إن لم يفتح: sudo journalctl -u pi-browser -n 30 --no-pager"
+echo "   إن لم يفتح: sudo journalctl _UID=$(id -u $U) -n 30 --no-pager"
