@@ -256,7 +256,7 @@ def page(query="", min_price="", offers=None, error="", used=False):
             slug = urllib.parse.quote("-".join(query.split()), safe="-")
             links = ((f"https://www.kleinanzeigen.de/s-{slug}/k0", "Kleinanzeigen"),
                      (f"https://www.ebay.de/sch/i.html?LH_ItemCondition=3000&_sop=15&_nkw={more}", "eBay مستعمل"),
-                     (f"https://ovoko.de/search?q={more}", "Ovoko"),
+                     (f"https://ovoko.de/suche?q={more}&exact=1", "Ovoko"),
                      (f"https://www.autoparts24.eu/search/1/?type=oemcode&q={more}", "Autoparts24"),
                      (f"https://www.daparto.de/search?q={more}", "Daparto"))
         else:
