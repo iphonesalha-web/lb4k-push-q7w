@@ -1,0 +1,22 @@
+name: probe
+on:
+  workflow_dispatch:
+    inputs:
+      q:
+        description: query
+        default: "7841137"
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install playwright && playwright install --with-deps chromium
+      - run: python3 pi/probe/probe.py
+        env:
+          PQ: ${{ inputs.q }}
+      - run: |
+          git config user.name bot; git config user.email bot@x
+          git add pi/probe/out; git commit -qm "probe out" || exit 0
+          git pull -q --rebase; git push -q
