@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """مراقب Ovoko: يبحث كل ساعة عن قطع في قائمتك ويرسل Telegram بأرخص عرض، ثم كلما ظهر عرض أرخص.
 يستعمل Chromium حقيقياً (داخل xvfb) بملف تعريف ثابت لتجاوز حماية Cloudflare.
-الأوامر:  list | add <رقم أو اسم> [أقصى سعر اختياري] | del <رقم> | test <بحث> | (بدون أمر = فحص الكل)"""
+الأوامر:  list | add <رقم أو اسم> [أقصى سعر (الافتراضي 200)] | del <رقم> | test <بحث> | (بدون أمر = فحص الكل)"""
 import json, os, re, subprocess, sys, shutil, urllib.parse, urllib.request, time
 
 DIR = os.path.expanduser("~/.ovoko-watch")
@@ -89,6 +89,7 @@ def fetch_all(queries):
     return res
 
 
+DEFAULT_MAX = 200.0  # إن لم تحدد سعراً: رخيص = أقل من 200 €
 WATCHES_URL = "https://raw.githubusercontent.com/iphonesalha-web/aachen-news-ios/main/data/parts_watches.json"
 
 
@@ -123,14 +124,15 @@ def run_all():
         if not offers:
             continue
         best = min(offers, key=lambda o: o["price"])
+        cap = it.get("max") or DEFAULT_MAX
+        if best["price"] > cap:
+            continue
         prev = low.get(it["q"])
         # أرخص عرض: ننبّه في أول فحص (الأرخص الآن) ثم كلما ظهر عرض أرخص من كل ما سبق
         if prev is None or best["price"] < prev:
             low[it["q"]] = best["price"]
             head = "🏆 أرخص عرض الآن" if prev is None else f"📉 عرض أرخص (كان {prev:.2f} €)"
-            cap = it.get("max") or 0
-            over = f" — فوق حدّك {cap:g} €" if cap and best["price"] > cap else ""
-            tg(conf, f"{head} — Ovoko — {it['q']}\n{best['price']:.2f} €{over}\n{best['text'][:110]}\n{best['url']}")
+            tg(conf, f"{head} — Ovoko — {it['q']}\n{best['price']:.2f} € (حدّك {cap:g} €)\n{best['text'][:110]}\n{best['url']}")
     save(STATE, state)
 
 
