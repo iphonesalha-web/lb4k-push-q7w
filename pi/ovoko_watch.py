@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""مراقب Ovoko: يبحث كل ساعة عن قطع في قائمتك ويرسل Telegram عند ظهور عرض بسعر ≤ حدّك.
+"""مراقب Ovoko: يبحث كل ساعة عن قطع في قائمتك ويرسل Telegram بأرخص عرض، ثم كلما ظهر عرض أرخص.
 يستعمل Chromium حقيقياً (داخل xvfb) بملف تعريف ثابت لتجاوز حماية Cloudflare.
-الأوامر:  list | add <رقم أو اسم> <أقصى سعر> | del <رقم> | test <بحث> | (بدون أمر = فحص الكل)"""
+الأوامر:  list | add <رقم أو اسم> [أقصى سعر اختياري] | del <رقم> | test <بحث> | (بدون أمر = فحص الكل)"""
 import json, os, re, subprocess, sys, shutil, urllib.parse, urllib.request, time
 
 DIR = os.path.expanduser("~/.ovoko-watch")
@@ -117,17 +117,20 @@ def run_all():
         save(STATE, state)
         return
     state["blocked"] = 0
+    low = state.setdefault("lowest", {})
     for it in items:
         offers = results.get(it["q"])
-        if offers is None:
+        if not offers:
             continue
-        for o in offers:
-            if o["price"] > it["max"]:
-                continue
-            if state["seen"].get(o["url"]) is not None and state["seen"][o["url"]] <= o["price"]:
-                continue
-            state["seen"][o["url"]] = o["price"]
-            tg(conf, f"🔔 Ovoko — {it['q']}\n{o['price']:.2f} € (حدّك {it['max']:g} €)\n{o['text']}\n{o['url']}")
+        best = min(offers, key=lambda o: o["price"])
+        prev = low.get(it["q"])
+        # أرخص عرض: ننبّه في أول فحص (الأرخص الآن) ثم كلما ظهر عرض أرخص من كل ما سبق
+        if prev is None or best["price"] < prev:
+            low[it["q"]] = best["price"]
+            head = "🏆 أرخص عرض الآن" if prev is None else f"📉 عرض أرخص (كان {prev:.2f} €)"
+            cap = it.get("max") or 0
+            over = f" — فوق حدّك {cap:g} €" if cap and best["price"] > cap else ""
+            tg(conf, f"{head} — Ovoko — {it['q']}\n{best['price']:.2f} €{over}\n{best['text'][:110]}\n{best['url']}")
     save(STATE, state)
 
 
@@ -140,8 +143,9 @@ def main():
     if a[0] == "list":
         for i in conf.get("items", []):
             print(i["q"], "≤", i["max"], "€")
-    elif a[0] == "add" and len(a) == 3:
-        conf["items"] = [i for i in conf.get("items", []) if i["q"] != a[1]] + [{"q": a[1], "max": float(a[2].replace(",", "."))}]
+    elif a[0] == "add" and len(a) in (2, 3):
+        mx = float(a[2].replace(",", ".")) if len(a) == 3 else 0.0
+        conf["items"] = [i for i in conf.get("items", []) if i["q"] != a[1]] + [{"q": a[1], "max": mx}]
         save(CONF, conf); print("✅ أُضيفت", a[1])
     elif a[0] == "del" and len(a) == 2:
         conf["items"] = [i for i in conf.get("items", []) if i["q"] != a[1]]
