@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """مراقب Ovoko: يبحث كل ساعة عن قطع في قائمتك ويرسل Telegram بكل العروض (مرتبة بالأرخص) ثم بكل عرض جديد أو نزل سعره.
 يستعمل Chromium حقيقياً (داخل xvfb) بملف تعريف ثابت لتجاوز حماية Cloudflare.
-الأوامر:  list | add <رقم أو اسم> [أقصى سعر (الافتراضي 200)] | del <رقم> | test <بحث> | (بدون أمر = فحص الكل)"""
+الأوامر:  list | add "<رقم أو اسم> -vorn +hinten" (الكلمة بـ - تُستبعد وبـ + تُشترط) | del <رقم> | test <بحث> | (بدون أمر = فحص الكل)"""
 import json, os, re, subprocess, sys, shutil, urllib.parse, urllib.request, time
 
 DIR = os.path.expanduser("~/.ovoko-watch")
@@ -25,6 +25,20 @@ def tg(conf, text):
     data = urllib.parse.urlencode({"chat_id": conf["chat"], "text": text,
                                    "disable_web_page_preview": "true"}).encode()
     urllib.request.urlopen(f"https://api.telegram.org/bot{conf['bot']}/sendMessage", data=data, timeout=20)
+
+
+def split_query(q):
+    """'6792474 -vorn +hinten' → (نص البحث، مطلوب، مستبعد). كلمة بـ - تُستبعد، بـ + تُشترط."""
+    words = q.split()
+    must = [w[1:].lower() for w in words if w.startswith("+") and len(w) > 1]
+    bad = [w[1:].lower() for w in words if w.startswith("-") and len(w) > 1]
+    base = " ".join(w for w in words if w[0] not in "+-") or q
+    return base, must, bad
+
+
+def keep(offer, must, bad):
+    hay = (offer["text"] + " " + offer["url"]).lower()
+    return all(m in hay for m in must) and not any(b in hay for b in bad)
 
 
 def price_of(text):
@@ -64,8 +78,9 @@ def fetch_all(queries):
             args=["--no-sandbox", "--disable-blink-features=AutomationControlled"])
         pg = ctx.pages[0] if ctx.pages else ctx.new_page()
         for q in queries:
-            exact = "&exact=1" if re.fullmatch(r"[\w.-]*\d[\w.-]*", q) else ""
-            url = "https://ovoko.de/suche?q=" + urllib.parse.quote(q) + exact
+            base, must, bad = split_query(q)
+            exact = "&exact=1" if re.fullmatch(r"[\w.-]*\d[\w.-]*", base) else ""
+            url = "https://ovoko.de/suche?q=" + urllib.parse.quote(base) + exact
             try:
                 pg.goto(url, timeout=45000, wait_until="domcontentloaded")
                 for _ in range(10):
@@ -79,8 +94,9 @@ def fetch_all(queries):
                 offers = []
                 for c in pg.evaluate(JS):
                     pr = price_of(c["text"])
-                    if pr is not None:
-                        offers.append({"url": c["url"], "price": pr, "text": c["text"][:140]})
+                    o = {"url": c["url"], "price": pr, "text": c["text"][:140]}
+                    if pr is not None and keep(o, must, bad):
+                        offers.append(o)
                 res[q] = offers
             except Exception as ex:
                 print("خطأ:", q, str(ex)[:100])
