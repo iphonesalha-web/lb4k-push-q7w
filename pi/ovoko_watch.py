@@ -64,7 +64,8 @@ def fetch_all(queries):
             args=["--no-sandbox", "--disable-blink-features=AutomationControlled"])
         pg = ctx.pages[0] if ctx.pages else ctx.new_page()
         for q in queries:
-            url = "https://ovoko.de/suche?q=" + urllib.parse.quote(q) + "&exact=1"
+            exact = "&exact=1" if re.fullmatch(r"[\w.-]*\d[\w.-]*", q) else ""
+            url = "https://ovoko.de/suche?q=" + urllib.parse.quote(q) + exact
             try:
                 pg.goto(url, timeout=45000, wait_until="domcontentloaded")
                 for _ in range(10):
@@ -88,11 +89,25 @@ def fetch_all(queries):
     return res
 
 
+WATCHES_URL = "https://raw.githubusercontent.com/iphonesalha-web/aachen-news-ios/main/data/parts_watches.json"
+
+
+def app_items():
+    """القطع التي أضفتها من تطبيق أخبار آخن بخيار Ovoko."""
+    try:
+        req = urllib.request.Request(WATCHES_URL, headers={"User-Agent": "ovoko-watch"})
+        data = json.load(urllib.request.urlopen(req, timeout=20))
+    except (OSError, ValueError):
+        return []
+    return [{"q": w["name"], "max": float(w.get("max_price") or 0)} for w in data if w.get("ovoko") and w.get("name")]
+
+
 def run_all():
     conf = load(CONF, {})
-    items = conf.get("items", [])
+    local = conf.get("items", [])
+    items = local + [i for i in app_items() if i["q"] not in {x["q"] for x in local}]
     if not items:
-        return print("القائمة فارغة: add <رقم> <أقصى سعر>")
+        return print("القائمة فارغة: أضف قطعة من التطبيق (خيار Ovoko) أو add <رقم> <أقصى سعر>")
     state = load(STATE, {"seen": {}, "blocked": 0})
     results = fetch_all([i["q"] for i in items])
     if all(v is None for v in results.values()):
