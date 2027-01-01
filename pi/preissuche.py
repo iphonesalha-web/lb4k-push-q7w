@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """أرخص عرض: الجديد من Google Shopping، والمستعمل من Kleinanzeigen و eBay.de. بدون مكتبات خارجية."""
-import getpass, html, json, os, re
+import base64, getpass, html, json, os, re
 import urllib.error, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -137,6 +137,35 @@ def ebay_used(key, q):
     return offers
 
 
+def autoteile_markt(q):
+    """Autoteile-Markt: مستعمل من شركات التفكيك (الصفحة جاهزة بدون جافاسكربت)."""
+    url = "https://www.autoteile-markt.de/shop/q-" + urllib.parse.quote(q, safe="")
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "de-DE,de;q=0.9"})
+    with urllib.request.urlopen(req, timeout=25) as r:
+        doc = r.read().decode("utf-8", "replace")
+    offers = []
+    for card in doc.split('class="card itemRow')[1:]:
+        t = re.search(r'itemTitle">\s*(.*?)\s*</span>', card, re.S)
+        pr = re.search(r'class="price">\s*([^<]+?)\s*</div>', card, re.S)
+        h = re.search(r'data-href64="([A-Za-z0-9+/=]+)"', card)
+        if not (t and pr and h):
+            continue
+        price = parse_price(html.unescape(pr.group(1)).replace("\xa0", " "))
+        if price is None:
+            continue
+        try:
+            path = base64.b64decode(h.group(1)).decode()
+        except ValueError:
+            continue
+        sh = re.search(r'Versand:\s*([^<]+)', card)
+        ship = delivery_cost(sh.group(1)) if sh else None
+        img = re.search(r'<img src="([^"]+)"', card)
+        offers.append({"title": html.unescape(t.group(1)), "price": price, "ship": ship,
+                       "total": price + (ship or 0), "url": "https://www.autoteile-markt.de" + path,
+                       "img": img.group(1) if img else "", "seller": "Autoteile-Markt"})
+    return offers
+
+
 def search(keys, query, min_price=0, errors=None, used=False):
     """الكلمة التي تبدأ بـ - تُستبعد. رقم القطعة يُبحث عنه دون مسافات."""
     words = query.split()
@@ -151,7 +180,8 @@ def search(keys, query, min_price=0, errors=None, used=False):
         q = digits
     key = keys.get("serper", "")
     if used:
-        sources = [("Kleinanzeigen", lambda: kleinanzeigen(q))]
+        sources = [("Kleinanzeigen", lambda: kleinanzeigen(q)),
+                   ("Autoteile-Markt", lambda: autoteile_markt(q))]
         if len(key) == 64:
             sources.append(("eBay", lambda: ebay_used(key, q)))
     elif key:
@@ -201,7 +231,7 @@ def page(query="", min_price="", offers=None, error="", used=False):
            '.p{font-size:20px;font-weight:bold}</style><h2>أرخص سعر</h2><form>']
     out.append(f'<input name="q" value="{e(query)}" placeholder="اسم القطعة أو رقمها" required>')
     out.append(f'<select name="c"><option value="new">جديد (متاجر)</option>'
-               f'<option value="used"{" selected" if used else ""}>مستعمل (Kleinanzeigen و eBay)</option></select>')
+               f'<option value="used"{" selected" if used else ""}>مستعمل (Kleinanzeigen و Autoteile-Markt و eBay)</option></select>')
     out.append(f'<input name="min" type="number" min="0" step="0.01" value="{e(min_price)}" '
                'placeholder="أقل سعر (اختياري)"><button>ابحث</button></form>')
     if error:
@@ -225,7 +255,10 @@ def page(query="", min_price="", offers=None, error="", used=False):
         if used:
             slug = urllib.parse.quote("-".join(query.split()), safe="-")
             links = ((f"https://www.kleinanzeigen.de/s-{slug}/k0", "Kleinanzeigen"),
-                     (f"https://www.ebay.de/sch/i.html?LH_ItemCondition=3000&_sop=15&_nkw={more}", "eBay مستعمل"))
+                     (f"https://www.ebay.de/sch/i.html?LH_ItemCondition=3000&_sop=15&_nkw={more}", "eBay مستعمل"),
+                     (f"https://ovoko.de/search?q={more}", "Ovoko"),
+                     (f"https://www.autoparts24.eu/search/1/?type=oemcode&q={more}", "Autoparts24"),
+                     (f"https://www.daparto.de/search?q={more}", "Daparto"))
         else:
             links = tuple((url + more, name) for name, url in links)
         out.append("<p>ابحث يدوياً أيضاً: " + " · ".join(
