@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""مراقب Ovoko: يبحث كل ساعة عن قطع في قائمتك ويرسل Telegram بأرخص عرض، ثم كلما ظهر عرض أرخص.
+"""مراقب Ovoko: يبحث كل ساعة عن قطع في قائمتك ويرسل Telegram بكل العروض (مرتبة بالأرخص) ثم بكل عرض جديد أو نزل سعره.
 يستعمل Chromium حقيقياً (داخل xvfb) بملف تعريف ثابت لتجاوز حماية Cloudflare.
 الأوامر:  list | add <رقم أو اسم> [أقصى سعر (الافتراضي 200)] | del <رقم> | test <بحث> | (بدون أمر = فحص الكل)"""
 import json, os, re, subprocess, sys, shutil, urllib.parse, urllib.request, time
@@ -118,21 +118,26 @@ def run_all():
         save(STATE, state)
         return
     state["blocked"] = 0
-    low = state.setdefault("lowest", {})
+    seen = state.setdefault("seen", {})
     for it in items:
         offers = results.get(it["q"])
         if not offers:
             continue
-        best = min(offers, key=lambda o: o["price"])
-        cap = it.get("max") or DEFAULT_MAX
-        if best["price"] > cap:
+        new = [o for o in offers if o["url"] not in seen or o["price"] < seen[o["url"]]]
+        for o in offers:
+            seen[o["url"]] = min(o["price"], seen.get(o["url"], o["price"]))
+        if not new:
             continue
-        prev = low.get(it["q"])
-        # أرخص عرض: ننبّه في أول فحص (الأرخص الآن) ثم كلما ظهر عرض أرخص من كل ما سبق
-        if prev is None or best["price"] < prev:
-            low[it["q"]] = best["price"]
-            head = "🏆 أرخص عرض الآن" if prev is None else f"📉 عرض أرخص (كان {prev:.2f} €)"
-            tg(conf, f"{head} — Ovoko — {it['q']}\n{best['price']:.2f} € (حدّك {cap:g} €)\n{best['text'][:110]}\n{best['url']}")
+        new.sort(key=lambda o: o["price"])
+        first = all(o["url"] not in state.get("old", {}) for o in new) and len(new) == len(offers)
+        head = f"🔔 Ovoko — {it['q']} — {len(new)} " + ("عرض" if first else "عرض جديد/أرخص")
+        block = head
+        for o in new:
+            line = f"\n\n{o['price']:.2f} €  {o['text'][:90]}\n{o['url']}"
+            if len(block) + len(line) > 3800:
+                tg(conf, block); block = head + " (تابع)"
+            block += line
+        tg(conf, block)
     save(STATE, state)
 
 
